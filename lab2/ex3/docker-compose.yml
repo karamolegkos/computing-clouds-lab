@@ -1,10 +1,10 @@
 services:
   minio:
-    image: quay.io/minio/minio:latest
+    image: dappros/minio:RELEASE.2025-09-07T16-13-09Z
     container_name: minio
     ports:
-      - "9000:9000"  # MinIO API
-      - "9001:9001"  # MinIO Console
+      - "9000:9000"  # S3 API
+      - "9001:9001"  # Web console
     environment:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin123

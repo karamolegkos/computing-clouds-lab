@@ -9,17 +9,24 @@ services:
       MYSQL_PASSWORD: userpass
     # ports:
     #   - "3306:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uuser", "-puserpass"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
 
   writer:
     build: ./writer
+    restart: unless-stopped
     depends_on:
-      - mysql
+      mysql:
+        condition: service_healthy
     environment:
       DB_HOST: mysql
       DB_USER: user
       DB_PASS: userpass
       DB_NAME: testdb
-      PYTHONUNBUFFERED: "1"
 
   adminer:
     image: adminer:latest
@@ -27,4 +34,5 @@ services:
     ports:
       - "8080:8080"
     depends_on:
-      - mysql
+      mysql:
+        condition: service_healthy

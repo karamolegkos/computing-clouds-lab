@@ -2,9 +2,6 @@ import mysql.connector
 import time
 import os
 
-# Wait for MySQL to be ready (simple but fine for a demo)
-time.sleep(30)
-
 DATA_DIR = "/app/data"
 os.makedirs(DATA_DIR, exist_ok=True)
 

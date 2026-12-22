@@ -14,6 +14,62 @@
 
 Θα μάθουμε πώς ορίζουμε πολλαπλά services, πώς αυτά επικοινωνούν μεταξύ τους, πώς αποθηκεύονται δεδομένα με volumes και πώς χρησιμοποιούμε compose commands για logs, εκκίνηση και τερματισμό.
 
+## Νοητικό μοντέλο του Compose
+
+Το Compose δεν αντικαθιστά το Dockerfile. Τα δύο αρχεία έχουν διαφορετικό ρόλο:
+
+- Το `Dockerfile` περιγράφει πώς χτίζεται **ένα image**.
+- Το `docker-compose.yml` περιγράφει πώς συνεργάζονται **πολλά services** κατά την εκτέλεση.
+- Ένα service είναι η επιθυμητή ρύθμιση ενός container: image, command, environment, ports, volumes και restart policy.
+- Κάθε Compose project αποκτά συνήθως δικό του default network. Τα services βρίσκουν το ένα το άλλο μέσω DNS χρησιμοποιώντας το service name.
+
+Μέσα σε container, το `localhost` αναφέρεται στο ίδιο το container — όχι στον host και όχι σε άλλο service. Για παράδειγμα, ένας client συνδέεται στη βάση με `mysql:3306`, εφόσον `mysql` είναι το service name.
+
+### `ports` και εσωτερική επικοινωνία
+
+Η σύνταξη `HOST_PORT:CONTAINER_PORT` δημοσιεύει μία θύρα στον host. Δεν απαιτείται για επικοινωνία μεταξύ services στο ίδιο δίκτυο. Παράδειγμα:
+
+```yaml
+ports:
+  - "8080:80"
+```
+
+Ο browser χρησιμοποιεί `localhost:8080`, ενώ ένα άλλο service χρησιμοποιεί `service-name:80`.
+
+### `depends_on` και ετοιμότητα
+
+Το απλό `depends_on` ελέγχει σειρά εκκίνησης, όχι αν η εφαρμογή μέσα στο container είναι έτοιμη. Για υπηρεσίες όπως η MySQL χρησιμοποιούμε `healthcheck` και:
+
+```yaml
+depends_on:
+  mysql:
+    condition: service_healthy
+```
+
+Ακόμη και τότε, οι εφαρμογές χρειάζονται retry/reconnect logic για βλάβες που συμβαίνουν μετά την εκκίνηση.
+
+### Volumes και κύκλος ζωής δεδομένων
+
+- Χωρίς volume, δεδομένα γραμμένα στο writable layer του container χάνονται όταν αφαιρεθεί το container.
+- Ένα bind mount, όπως `./data:/app/data`, συνδέει συγκεκριμένο host path με path του container.
+- Ένα named volume διαχειρίζεται από το Docker και μπορεί να επιβιώσει από `docker compose down`.
+- Η `docker compose down -v` αφαιρεί και named volumes του project, άρα χρειάζεται προσοχή.
+
+## Βασικές εντολές παρατήρησης
+
+```shell
+docker compose config                 # τελική ρύθμιση που διάβασε το Compose
+docker compose up --build             # foreground: συγκεντρωτικά logs
+docker compose up -d --build          # detached mode
+docker compose ps                     # κατάσταση, health και ports
+docker compose logs -f SERVICE        # live logs ενός service
+docker compose exec SERVICE COMMAND   # εντολή σε running container
+docker compose stop SERVICE           # stop χωρίς αφαίρεση
+docker compose down                   # αφαίρεση containers και network
+```
+
+Το `Ctrl+C` σε `docker compose logs -f` σταματά μόνο την παρακολούθηση. Στο foreground `docker compose up`, το `Ctrl+C` σταματά τα services.
+
 ## Ασκήσεις
 - **[Ex1](ex1)**: MySQL + εφαρμογή Writer (inserts σε DB)
 - **[Ex1.1](ex1.1)**: MySQL + εφαρμογή Writer (inserts σε DB) - ως daemon
@@ -21,6 +77,17 @@
 - **[Ex2.1](ex2.1)**: MySQL + Writer + Adminer (web UI) - ως daemon
 - **[Ex3](ex3)**: MinIO + script upload/download + Web Console
 - **[Ex4](ex4)**: MySQL + 2 Python Services + Adminer
+
+Η προτεινόμενη σειρά είναι σημαντική:
+
+| Άσκηση | Νέα έννοια | Κεντρικό ερώτημα |
+| --- | --- | --- |
+| Ex1 | services, DNS, health checks, one-shot container | Γιατί το `mysql` λειτουργεί ως hostname; |
+| Ex1.1 | detached mode, logs, restart policy | Τι κρατά πραγματικά ένα container ζωντανό; |
+| Ex2 | τρίτο service και port publishing | Πότε χρειάζεται published port; |
+| Ex2.1 | μη εκτεθειμένη βάση | Μπορούν τα services να επικοινωνούν χωρίς host port; |
+| Ex3 | bind mount και object storage | Ποια δεδομένα επιβιώνουν από το container; |
+| Ex4 | producer/consumer pipeline | Τι αναλαμβάνει το Compose και τι η εφαρμογή; |
 
 ## Προεραιτική Εργασία
 Στόχος: Να φτιάξετε ένα μικρό σύστημα με Docker Compose, όπου ένα δικό σας service (`writer`) τρέχει συνεχώς και:
@@ -35,12 +102,14 @@
 Το `writer` τρέχει μέσα σε `while True` loop και συνεχίζει μέχρι να σταματήσετε το container.
 
 Εντός του `docker-compose.yml` πρέπει να υπάρχουν οι παρακάτω υπηρεσίες (services):
-- `mysqldbms`: Για την Βάση Δεδομένων σας. Πρέπει το `writer` να έχει πρόσβαση.
+- `mysqldbms`: Για την Βάση Δεδομένων σας.
+  - Πρέπει το `writer` να έχει πρόσβαση μέσω του service name.
+  - Πρέπει να διαθέτει `healthcheck` που επιβεβαιώνει ότι η βάση δέχεται συνδέσεις.
 - `writer`: 
   - Χτίζεται από δικό σας Dockerfile.
   - Λαμβάνει μία Μεταβλητή Περιβάλλοντος με όνομα `SEED_NUMBER`.
   - Αφήνει αρχεία στο host machine στον φάκελο `./output`.
-  - Δεν ξεκινάει αν δεν έχει ξεκινήσει η υπηρεσία `mysqldbms`.
+  - Ξεκινά μόνο όταν health check επιβεβαιώσει ότι η υπηρεσία `mysqldbms` είναι έτοιμη.
 
 ### Hash Function
 Το Hash Function που θα χρησιμοποιηθεί είναι το ακόλουθο (*σε ψευδοκώδικα*):

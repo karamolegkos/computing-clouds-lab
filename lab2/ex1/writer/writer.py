@@ -1,8 +1,5 @@
 import os
-import time
 import mysql.connector
-
-time.sleep(8)  # περιμένουμε να σηκωθεί η MySQL
 
 db = mysql.connector.connect(
     host=os.getenv("DB_HOST"),

@@ -1,9 +1,6 @@
 import mysql.connector
 import time
 
-# Wait for MySQL to be ready (simple but fine for a demo)
-time.sleep(20)
-
 db = mysql.connector.connect(
     host="my-mysql",
     user="root",

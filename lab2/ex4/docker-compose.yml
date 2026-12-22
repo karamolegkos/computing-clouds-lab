@@ -7,11 +7,18 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: root
       MYSQL_DATABASE: testdb
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
 
   creator:
     build: ./creator
     depends_on:
-      - my-mysql
+      my-mysql:
+        condition: service_healthy
     environment:
       DB_HOST: my-mysql
       DB_USER: root
@@ -21,7 +28,8 @@ services:
   watcher:
     build: ./watcher
     depends_on:
-      - my-mysql
+      my-mysql:
+        condition: service_healthy
     environment:
       DB_HOST: my-mysql
       DB_USER: root
@@ -36,4 +44,5 @@ services:
     ports:
       - "8080:8080"
     depends_on:
-      - my-mysql
+      my-mysql:
+        condition: service_healthy

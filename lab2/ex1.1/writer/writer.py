@@ -2,8 +2,6 @@ import os
 import time
 import mysql.connector
 
-# Wait for MySQL to be ready (simple but fine for a demo)
-time.sleep(20)
 print("Starting writer service...", flush=True)
 
 # Read connection info from environment, with simple defaults
